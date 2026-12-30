@@ -129,12 +129,17 @@ pub(super) fn still_ours(r: &Receipt, link: &Path, app_dir: &Path) -> bool {
     let mut stack = vec![app_dir.to_path_buf()];
     while let Some(dir) = stack.pop() {
         for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-            let Ok(m) = e.metadata() else { continue };
+            let path = e.path();
+            let Ok(m) = fs::symlink_metadata(&path) else { continue };
+            if super::storage::link(&m) {
+                continue;
+            }
             if m.is_dir() {
-                stack.push(e.path());
+                stack.push(path);
             } else if Some(e.file_name().as_os_str()) == link.file_name()
+                && m.is_file()
                 && m.len() == meta.len()
-                && net::sha256_file(&e.path()).ok() == net::sha256_file(link).ok()
+                && net::sha256_file(&path).ok() == net::sha256_file(link).ok()
             {
                 return true;
             }

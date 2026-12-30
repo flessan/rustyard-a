@@ -37,7 +37,7 @@ fn identity(_path: &Path, _metadata: &fs::Metadata) -> Option<FileId> {
     }
 }
 
-fn link(metadata: &fs::Metadata) -> bool {
+pub(super) fn link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

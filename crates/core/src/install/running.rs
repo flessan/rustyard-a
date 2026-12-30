@@ -90,11 +90,15 @@ impl OldPrograms {
         let mut stack = vec![dir.to_path_buf()];
         while let Some(dir) = stack.pop() {
             for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-                let Ok(meta) = e.metadata() else { continue };
+                let path = e.path();
+                let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+                if super::storage::link(&meta) {
+                    continue;
+                }
                 if meta.is_dir() {
-                    stack.push(e.path());
+                    stack.push(path);
                 } else if meta.is_file() && meta.len() > 0 {
-                    by_size.entry(meta.len()).or_default().push(e.path());
+                    by_size.entry(meta.len()).or_default().push(path);
                 }
             }
         }
@@ -225,4 +229,26 @@ pub(super) fn pids() -> Vec<u32> {
 #[cfg(not(any(windows, target_os = "macos")))]
 fn program_of(pid: u32) -> Option<PathBuf> {
     fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_program_scan_does_not_follow_symlink_directories() {
+        let root = crate::archive::tests::temp_dir("running-links");
+        let app = root.join("app");
+        fs::create_dir_all(&app).unwrap();
+        let binary = app.join("tool");
+        fs::write(&binary, b"old running program").unwrap();
+        std::os::unix::fs::symlink(".", app.join("loop")).unwrap();
+
+        let old = OldPrograms::in_dir(&app);
+        let matches = old.by_size.get(&(b"old running program".len() as u64)).unwrap();
+
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches.first(), Some(&binary));
+        fs::remove_dir_all(root).unwrap();
+    }
 }
