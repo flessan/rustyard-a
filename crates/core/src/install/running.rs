@@ -91,7 +91,9 @@ impl OldPrograms {
         while let Some(dir) = stack.pop() {
             for e in fs::read_dir(dir).into_iter().flatten().flatten() {
                 let path = e.path();
-                let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+                let Ok(meta) = fs::symlink_metadata(&path) else {
+                    continue;
+                };
                 if super::storage::link(&meta) {
                     continue;
                 }
